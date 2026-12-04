@@ -11,16 +11,6 @@ export type Run = {
 	stdout: string;
 };
 
-function sourceDirectory(): string | undefined {
-	const editor = window.activeTextEditor;
-	if (!editor) {
-		return undefined;
-	}
-
-	const folder = workspace.getWorkspaceFolder(editor.document.uri);
-	return folder?.uri.fsPath ?? path.dirname(editor.document.uri.fsPath);
-}
-
 async function runProcess(
 	executable: string,
 	args: readonly string[],
@@ -45,11 +35,15 @@ async function runProcess(
 }
 
 export async function bundle(source: string): Promise<Run> {
+	const uri = window.activeTextEditor?.document.uri;
+	const directory = uri ? path.dirname(uri.fsPath) : undefined;
+	const workspaceDirectory = uri
+		? workspace.getWorkspaceFolder(uri)?.uri.fsPath
+		: undefined;
 	const tempDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "oj-bundle-helper-"),
 	);
 	const inputFile = path.join(tempDirectory, "main.cpp");
-	const directory = sourceDirectory();
 
 	try {
 		await writeFile(inputFile, source, "utf8");
@@ -60,9 +54,16 @@ export async function bundle(source: string): Promise<Run> {
 		if (directory) {
 			args.push("-I", directory);
 		}
+		if (workspaceDirectory && workspaceDirectory !== directory) {
+			args.push("-I", workspaceDirectory);
+		}
 		args.push(inputFile);
 
-		return await runProcess(executable, args, directory ?? tempDirectory);
+		return await runProcess(
+			executable,
+			args,
+			workspaceDirectory ?? directory ?? tempDirectory,
+		);
 	} finally {
 		await rm(tempDirectory, { recursive: true, force: true });
 	}

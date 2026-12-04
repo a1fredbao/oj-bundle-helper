@@ -13,6 +13,7 @@ export type RenameResult = {
 };
 
 type Definition = {
+	blocked: boolean;
 	capture: QueryCapture;
 	functionRoot: Node;
 	name: string;
@@ -242,6 +243,7 @@ function addDefinitions(
 		}
 
 		const definition: Definition = {
+			blocked: false,
 			capture,
 			functionRoot,
 			name: capture.node.text,
@@ -277,10 +279,10 @@ function resolveReferences(
 		if (capture.name !== "local.reference") {
 			continue;
 		}
+		const unsafe = isUnsafeReference(capture.node);
 		if (
 			definitionStarts.has(capture.node.startIndex) ||
-			capture.setProperties?.["reference.kind"] ||
-			isUnsafeReference(capture.node)
+			(capture.setProperties?.["reference.kind"] && !unsafe)
 		) {
 			continue;
 		}
@@ -309,7 +311,11 @@ function resolveReferences(
 				.at(-1);
 
 			if (resolved) {
-				resolved.uses.push(capture.node);
+				if (unsafe) {
+					resolved.blocked = true;
+				} else {
+					resolved.uses.push(capture.node);
+				}
 				break;
 			}
 		}
@@ -339,6 +345,24 @@ export function shortenLocals(
 	const scopes = buildScopes(captures);
 	const definitions = addDefinitions(captures, scopes);
 	resolveReferences(captures, definitions, scopes);
+	const macroIdentifiers = new Set(
+		root
+			.descendantsOfType("preproc_arg")
+			.flatMap(
+				(node) =>
+					node.text.match(/[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*/g) ?? [],
+			),
+	);
+	const macroNames = new Set<string>();
+	for (const directive of root.descendantsOfType([
+		"preproc_def",
+		"preproc_function_def",
+	])) {
+		const name = directive.childForFieldName("name");
+		if (name) {
+			macroNames.add(name.text);
+		}
+	}
 
 	const byFunction = new Map<number, Definition[]>();
 	for (const definition of definitions) {
@@ -364,13 +388,18 @@ export function shortenLocals(
 			collectionFor(byName, definition.name).push(definition);
 		}
 
-		const unavailable = new Set<string>(KEYWORDS);
+		const unavailable = new Set<string>([...KEYWORDS, ...macroNames]);
 		for (const node of functionRoot.descendantsOfType(IDENTIFIER_NODE_TYPES)) {
 			unavailable.add(node.text);
 		}
 
 		const candidates = functionDefinitions
-			.filter((definition) => byName.get(definition.name)?.length === 1)
+			.filter(
+				(definition) =>
+					!definition.blocked &&
+					!macroIdentifiers.has(definition.name) &&
+					byName.get(definition.name)?.length === 1,
+			)
 			.sort(
 				(left, right) =>
 					right.name.length * (right.uses.length + 1) -

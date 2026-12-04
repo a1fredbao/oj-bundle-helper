@@ -118,6 +118,63 @@ int f() {
 		expect(result.code).toContain("globalValue");
 	});
 
+	test.each([
+		["GET_VALUE", "value"],
+		["GET_VALUE()", "value"],
+		["GET_VALUE()", "变量"],
+	])(
+		"keeps local names referenced by macro bodies: %s uses %s",
+		async (macro, name) => {
+			const source = `#define ${macro} ${name}
+int f() { int ${name} = 1; int answer = 2; return ${macro} + answer; }`;
+			const result = await transformCpp(source);
+
+			expect(result.warnings).toEqual([]);
+			expect(result.code).toContain(`int ${name}=1`);
+			expect(result.renames.map((rename) => rename.from)).toEqual(["answer"]);
+		},
+	);
+
+	test.each(["#define a 5", "#define a() 5"])(
+		"reserves translation-unit macro names: %s",
+		async (macro) => {
+			const source = `${macro}\nint f() { int value = 3; return value; }`;
+			const result = await transformCpp(source);
+
+			expect(result.warnings).toEqual([]);
+			expect(result.code).toContain("int f(){int b=3;return b;}");
+		},
+	);
+
+	test.each([
+		[
+			"preprocessor conditions",
+			"int count = 0;\n#ifndef LOCAL\ncount++;\n#endif\nreturn count;",
+			"count",
+		],
+		[
+			"template arguments",
+			"constexpr int number = 3; return f<number>();",
+			"number",
+		],
+		[
+			"qualified enumerators",
+			"enum class Color { red }; return int(Color::red);",
+			"red",
+		],
+		[
+			"qualified decltype expressions",
+			"Box value; return decltype(value)::value_type{};",
+			"value",
+		],
+	])("keeps a local with an unsafe use in %s", async (_, body, name) => {
+		const result = await transformCpp(`int f() { ${body} }`);
+
+		expect(result.warnings).toEqual([]);
+		expect(result.renames.map((rename) => rename.from)).not.toContain(name);
+		expect(result.code).toContain(name);
+	});
+
 	test("uses independent short-name pools for each function", async () => {
 		const source = `
 int first(int value) { int answer = value; return answer; }

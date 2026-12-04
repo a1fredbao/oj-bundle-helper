@@ -50,6 +50,23 @@ describe("minifyCpp", () => {
 		expect(result).toContain("z=x+ +y");
 	});
 
+	test.each(["0xe", "0xFE", "0x0E", "0xBE", "1_p", "1_P"])(
+		"keeps signs separate from the numeric literal %s",
+		async (literal) => {
+			const source = `int f() { return (${literal} + 1) - (${literal} - 1); }`;
+
+			expect(await minifyCpp(source)).toBe(
+				`int f(){return(${literal} +1)-(${literal} -1);}`,
+			);
+		},
+	);
+
+	test("preserves exponent signs within numeric literals", async () => {
+		expect(await minifyCpp("auto value = 1e+2 + 0x1p-2;")).toBe(
+			"auto value=1e+2+0x1p-2;",
+		);
+	});
+
 	test("keeps raw string contents untouched", async () => {
 		const source = `auto text = R"tag(a // b > = c)tag";`;
 		const result = await minifyCpp(source);

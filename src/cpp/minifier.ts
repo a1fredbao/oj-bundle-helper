@@ -13,6 +13,7 @@ const ATOMIC_NODES = new Set([
 	"concatenated_string",
 	"raw_string_literal",
 	"string_literal",
+	"user_defined_literal",
 ]);
 const PUNCTUATORS = [
 	"%:%:",
@@ -49,7 +50,6 @@ const PUNCTUATORS = [
 	"%>",
 	"%:",
 ];
-const separatorCache = new Map<string, boolean>();
 
 function collectSyntaxTokens(node: Node, tokens: SyntaxToken[]): void {
 	if (node.type === "comment") {
@@ -98,12 +98,6 @@ function mergesPunctuator(previous: string, next: string): boolean {
 }
 
 function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
-	const key = `${previous.text}\u0000${next.text}`;
-	const cached = separatorCache.get(key);
-	if (cached !== undefined) {
-		return cached;
-	}
-
 	const previousEnd = previous.text.at(-1) ?? "";
 	const nextStart = next.text.at(0) ?? "";
 	const joinsIdentifiers =
@@ -118,12 +112,14 @@ function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
 		joinsIdentifiers ||
 		joinsLiteralPrefix ||
 		(endsWithLiteral && nextStartsIdentifier) ||
+		(/^\.?[0-9]/.test(previous.text) &&
+			/[eEpP]$/.test(previous.text) &&
+			/^[+-]/.test(next.text)) ||
 		mergesPunctuator(previous.text, next.text) ||
 		(previousEnd === "/" && (nextStart === "/" || nextStart === "*")) ||
 		(previousEnd === "." && /[0-9]/.test(nextStart)) ||
 		(/[0-9]/.test(previousEnd) && nextStart === ".");
 
-	separatorCache.set(key, needsSpace);
 	return needsSpace;
 }
 

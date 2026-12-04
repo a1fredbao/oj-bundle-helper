@@ -9,11 +9,14 @@ export function applyTextEdits(
 	edits: readonly TextEdit[],
 ): string {
 	const sorted = [...edits].sort((left, right) => right.start - left.start);
-	let result = source;
+	const parts: string[] = [];
+	let cursor = source.length;
 
 	for (const edit of sorted) {
-		result = result.slice(0, edit.start) + edit.text + result.slice(edit.end);
+		parts.push(source.slice(edit.end, cursor), edit.text);
+		cursor = edit.start;
 	}
+	parts.push(source.slice(0, cursor));
 
-	return result;
+	return parts.reverse().join("");
 }
