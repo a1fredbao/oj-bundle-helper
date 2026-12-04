@@ -23,6 +23,11 @@
       },
     },
   },
+  "trustedDependencies": [
+    "tree-sitter-c",
+    "tree-sitter-cpp",
+    "@vscode/vsce-sign",
+  ],
   "packages": {
     "@azure/abort-controller": ["@azure/abort-controller@2.2.0", "https://registry.npmmirror.com/@azure/abort-controller/-/abort-controller-2.2.0.tgz", { "dependencies": { "tslib": "^2.6.2" } }, "sha512-fNAjWnA/nZ2jz31kxR/AqRaUT8ewHBw/WuBIosK0moMy1C9e5ValbDfFdIxJzVOOYaYkV/b2F1S4H/aHiqfVQg=="],
 

@@ -88,5 +88,10 @@
     "cross-spawn": "7.0.6",
     "string-argv": "0.4.0",
     "web-tree-sitter": "^0.27.2"
-  }
+  },
+  "trustedDependencies": [
+    "@vscode/vsce-sign",
+    "tree-sitter-c",
+    "tree-sitter-cpp"
+  ]
 }
