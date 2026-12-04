@@ -1,7 +1,35 @@
 import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { minifyCpp } from "../cpp/minifier";
 
 describe("minifyCpp", () => {
+	describe("fixtures", () => {
+		const fixturesDirectory = join(import.meta.dir, "fixtures");
+		const directories = readdirSync(fixturesDirectory, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name)
+			.sort();
+
+		for (const directory of directories) {
+			test(directory, async () => {
+				const source = readFileSync(
+					join(fixturesDirectory, directory, "in.cpp"),
+					"utf8",
+				);
+				const expected = readFileSync(
+					join(fixturesDirectory, directory, "out.cpp"),
+					"utf8",
+				);
+				const result = await minifyCpp(source);
+
+				expect(result.replace(/[\r\n]/g, "")).toBe(
+					expected.replace(/[\r\n]/g, ""),
+				);
+			});
+		}
+	});
+
 	test("does not merge a template close with a following assignment", async () => {
 		const source =
 			"template <class U = T, std::enable_if_t<!std::is_integral_v<U>, int> = 0>";
