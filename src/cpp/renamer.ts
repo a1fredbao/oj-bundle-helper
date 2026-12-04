@@ -1,11 +1,6 @@
 import type { Node, Query, QueryCapture } from "web-tree-sitter";
-import { applyTextEdits, type TextEdit } from "./edits";
-
-export type RenameRecord = {
-	from: string;
-	occurrences: number;
-	to: string;
-};
+import type { RenameRecord } from "../languages/types";
+import { applyTextEdits, type TextEdit } from "../text-edits";
 
 export type RenameResult = {
 	code: string;

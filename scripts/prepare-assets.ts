@@ -3,15 +3,17 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dir, "..");
 const output = path.join(root, "resources", "tree-sitter");
+const assets = [
+	"web-tree-sitter/web-tree-sitter.wasm",
+	"tree-sitter-cpp/tree-sitter-cpp.wasm",
+];
 
 await mkdir(output, { recursive: true });
-await Promise.all([
-	copyFile(
-		path.join(root, "node_modules", "web-tree-sitter", "web-tree-sitter.wasm"),
-		path.join(output, "web-tree-sitter.wasm"),
+await Promise.all(
+	assets.map((asset) =>
+		copyFile(
+			path.join(root, "node_modules", asset),
+			path.join(output, path.basename(asset)),
+		),
 	),
-	copyFile(
-		path.join(root, "node_modules", "tree-sitter-cpp", "tree-sitter-cpp.wasm"),
-		path.join(output, "tree-sitter-cpp.wasm"),
-	),
-]);
+);

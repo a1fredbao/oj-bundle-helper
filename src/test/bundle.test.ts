@@ -1,88 +1,62 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import path from "node:path";
+import { bundle } from "../bundle";
 
-let activeFile: string;
-let workspaceDirectory: string | undefined;
-let directory: string;
-let executable: string;
-
-mock.module("vscode", () => ({
-	window: {
-		get activeTextEditor() {
-			return { document: { uri: { fsPath: activeFile } } };
-		},
-	},
-	workspace: {
-		getWorkspaceFolder: () =>
-			workspaceDirectory ? { uri: { fsPath: workspaceDirectory } } : undefined,
-		getConfiguration: () => ({
-			get: (key: string, fallback: string) => {
-				if (key === "executable") return process.execPath;
-				if (key === "args") return JSON.stringify(executable);
-				return fallback;
-			},
-		}),
-	},
-}));
-
-const { bundle } = await import("../bundle");
-
-beforeAll(async () => {
-	directory = await realpath(
-		await mkdtemp(path.join(os.tmpdir(), "oj-bundle-test-")),
-	);
-	executable = path.join(directory, "probe.ts");
-	await mkdir(path.join(directory, "src"));
-	await mkdir(path.join(directory, "other"));
-	await writeFile(path.join(directory, "src", "helper.hpp"), "int helper;");
-	await writeFile(
-		executable,
-		`import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-const args = process.argv.slice(2);
-const includes = args.flatMap((arg, index) => arg === "-I" ? [args[index + 1]] : []);
-const source = readFileSync(args.at(-1), "utf8");
-const header = source.match(/#include "([^"]+)"/)[1];
-const resolved = includes.map((directory) => path.join(directory, header)).find(existsSync);
-console.log(JSON.stringify({ includes, cwd: process.cwd(), resolved }));
-`,
-	);
-});
-
-afterAll(async () => {
-	await rm(directory, { recursive: true, force: true });
-});
+const probe = [
+	'import { readFileSync, realpathSync } from "node:fs";',
+	'import path from "node:path";',
+	"const file = realpathSync(process.argv.at(-1));",
+	'console.log(JSON.stringify({ file, source: readFileSync(file, "utf8"), cwd: process.cwd() }));',
+].join("\n");
 
 describe("bundle", () => {
-	test("keeps sibling headers in the search path alongside the workspace root", async () => {
-		activeFile = path.join(directory, "src", "main.cpp");
-		workspaceDirectory = directory;
-
-		const result = await bundle('#include "helper.hpp"');
+	test("uses the requested filename and cleans up temporary input", async () => {
+		const result = await bundle("print(1)", {
+			executable: process.execPath,
+			args: ["-e", probe],
+			inputFileName: "main.py",
+		});
+		const report = JSON.parse(result.stdout);
 
 		expect(result.code).toBe(0);
-		expect(JSON.parse(result.stdout)).toEqual({
-			includes: [path.join(directory, "src"), directory],
-			cwd: directory,
-			resolved: path.join(directory, "src", "helper.hpp"),
-		});
+		expect(report.source).toBe("print(1)");
+		expect(path.basename(report.file)).toBe("main.py");
+		expect(report.cwd).toBe(path.dirname(report.file));
+		expect(existsSync(report.cwd)).toBe(false);
 	});
 
-	test("captures the source directory before the active editor changes", async () => {
-		activeFile = path.join(directory, "src", "main.cpp");
-		workspaceDirectory = undefined;
-
-		const pending = bundle('#include "helper.hpp"');
-		activeFile = path.join(directory, "other", "main.cpp");
+	test("captures options before asynchronous work without changing caller arguments", async () => {
+		const args = ["-e", probe];
+		const options = {
+			executable: process.execPath,
+			args,
+			inputFileName: "source.txt",
+		};
+		const pending = bundle("original source", options);
+		options.inputFileName = "other.txt";
+		args.push("--changed");
 		const result = await pending;
+		const report = JSON.parse(result.stdout);
 
 		expect(result.code).toBe(0);
-		expect(JSON.parse(result.stdout)).toEqual({
-			includes: [path.join(directory, "src")],
-			cwd: path.join(directory, "src"),
-			resolved: path.join(directory, "src", "helper.hpp"),
+		expect(path.basename(report.file)).toBe("source.txt");
+		expect(report.source).toBe("original source");
+		expect(args).toEqual(["-e", probe, "--changed"]);
+	});
+
+	test("returns stderr and nonzero exit status while removing temporary files", async () => {
+		const result = await bundle("source", {
+			executable: process.execPath,
+			args: [
+				"-e",
+				`${probe}\nconsole.error("bundle failed"); process.exit(3);`,
+			],
+			inputFileName: "source.txt",
 		});
+
+		expect(result.code).toBe(3);
+		expect(result.stderr).toContain("bundle failed");
+		expect(existsSync(JSON.parse(result.stdout).file)).toBe(false);
 	});
 });

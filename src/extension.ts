@@ -1,7 +1,8 @@
 import path from "node:path";
+import stringArgv from "string-argv";
 import * as vscode from "vscode";
-import { bundle } from "./bundle";
-import { transformCpp } from "./cpp";
+import { getLanguage } from "./languages";
+import { processSource } from "./processing";
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -14,17 +15,21 @@ async function bundleAndPaste(extensionPath: string): Promise<void> {
 	}
 
 	try {
-		const result = await bundle(editor.document.getText());
-		if (result.code !== 0) {
-			throw new Error(result.stderr || `oj-bundle exited with ${result.code}`);
+		const document = editor.document;
+		const language = getLanguage(document.languageId);
+		if (!language) {
+			throw new Error(`Unsupported language: ${document.languageId}`);
 		}
-
-		const shortenLocals = vscode.workspace
-			.getConfiguration("oj-bundle")
-			.get("shortenLocals", true);
-		const transformed = await transformCpp(result.stdout, {
+		const config = vscode.workspace.getConfiguration("oj-bundle", document.uri);
+		const transformed = await processSource(document.getText(), {
+			language,
+			sourcePath: document.uri.fsPath,
+			workspaceDirectory: vscode.workspace.getWorkspaceFolder(document.uri)?.uri
+				.fsPath,
+			executable: config.get("executable", "oj-bundle"),
+			args: stringArgv(config.get("args", "")),
 			resourceDirectory: path.join(extensionPath, "dist"),
-			shortenLocals,
+			shortenLocals: config.get("shortenLocals", true),
 		});
 		await vscode.env.clipboard.writeText(transformed.code);
 

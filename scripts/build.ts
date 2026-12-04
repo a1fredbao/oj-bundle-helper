@@ -1,4 +1,4 @@
-import { copyFile, cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { transformCpp } from "../src/cpp";
 
@@ -27,14 +27,7 @@ if (!result.success) {
 }
 
 await Promise.all([
-	copyFile(
-		path.join(assets, "web-tree-sitter.wasm"),
-		path.join(dist, "web-tree-sitter.wasm"),
-	),
-	copyFile(
-		path.join(assets, "tree-sitter-cpp.wasm"),
-		path.join(dist, "tree-sitter-cpp.wasm"),
-	),
+	cp(assets, dist, { recursive: true }),
 	cp(queries, path.join(dist, "queries"), { recursive: true }),
 ]);
 

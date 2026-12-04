@@ -2,8 +2,13 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import spawn from "cross-spawn";
-import stringArgv from "string-argv";
-import { window, workspace } from "vscode";
+
+export type BundleOptions = {
+	executable: string;
+	args: readonly string[];
+	inputFileName: string;
+	cwd?: string;
+};
 
 export type Run = {
 	code: number | null;
@@ -34,36 +39,23 @@ async function runProcess(
 	});
 }
 
-export async function bundle(source: string): Promise<Run> {
-	const uri = window.activeTextEditor?.document.uri;
-	const directory = uri ? path.dirname(uri.fsPath) : undefined;
-	const workspaceDirectory = uri
-		? workspace.getWorkspaceFolder(uri)?.uri.fsPath
-		: undefined;
+export async function bundle(
+	source: string,
+	options: BundleOptions,
+): Promise<Run> {
+	const { executable, inputFileName, cwd } = options;
+	const args = [...options.args];
 	const tempDirectory = await mkdtemp(
 		path.join(os.tmpdir(), "oj-bundle-helper-"),
 	);
-	const inputFile = path.join(tempDirectory, "main.cpp");
+	const inputFile = path.join(tempDirectory, inputFileName);
 
 	try {
 		await writeFile(inputFile, source, "utf8");
 
-		const config = workspace.getConfiguration("oj-bundle");
-		const executable = config.get("executable", "oj-bundle");
-		const args = stringArgv(config.get("args", ""));
-		if (directory) {
-			args.push("-I", directory);
-		}
-		if (workspaceDirectory && workspaceDirectory !== directory) {
-			args.push("-I", workspaceDirectory);
-		}
 		args.push(inputFile);
 
-		return await runProcess(
-			executable,
-			args,
-			workspaceDirectory ?? directory ?? tempDirectory,
-		);
+		return await runProcess(executable, args, cwd ?? tempDirectory);
 	} finally {
 		await rm(tempDirectory, { recursive: true, force: true });
 	}

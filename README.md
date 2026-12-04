@@ -87,3 +87,20 @@ When a prerelease is promoted to the stable version with the same
 stable section and the prerelease sections are removed.
 
 Tests do not launch Electron. The final extension is written to `dist/`.
+
+### Adding a Language
+
+C++ is currently the only registered language. Language implementations satisfy
+the language-neutral contract in `src/languages/types.ts`: a VS Code language ID,
+a temporary input filename, bundle arguments, and a source transformation. Add an
+implementation under `src/languages/` and register it in `src/languages/index.ts`.
+
+The extension captures the document and configuration, then calls `processSource`.
+That shared flow runs the bundler and passes its output to the selected language.
+Language implementations own include flags and syntax rules; the process runner
+does not depend on VS Code or a particular language.
+
+Languages using Tree-sitter can reuse `src/parsing/tree-sitter.ts` with their own
+grammar and query paths. Parser and query caches are isolated by those resources.
+Add grammar assets to `scripts/prepare-assets.ts`; the build copies all prepared
+assets into `dist/`. Shared text editing lives in `src/text-edits.ts`.

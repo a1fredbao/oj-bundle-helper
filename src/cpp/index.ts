@@ -1,22 +1,16 @@
+import type {
+	RenameRecord,
+	TransformOptions,
+	TransformResult,
+} from "../languages/types";
 import { minifyCpp } from "./minifier";
 import { getCppQuery, parseCpp } from "./parser";
-import { type RenameRecord, shortenLocals } from "./renamer";
-
-export type TransformCppOptions = {
-	resourceDirectory?: string;
-	shortenLocals?: boolean;
-};
-
-export type TransformCppResult = {
-	code: string;
-	renames: RenameRecord[];
-	warnings: string[];
-};
+import { shortenLocals } from "./renamer";
 
 export async function transformCpp(
 	source: string,
-	options: TransformCppOptions = {},
-): Promise<TransformCppResult> {
+	options: TransformOptions = {},
+): Promise<TransformResult> {
 	const renames: RenameRecord[] = [];
 	const warnings: string[] = [];
 	let transformed = source;

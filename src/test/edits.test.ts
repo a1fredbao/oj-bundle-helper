@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyTextEdits, type TextEdit } from "../cpp/edits";
+import { applyTextEdits, type TextEdit } from "../text-edits";
 
 describe("applyTextEdits", () => {
 	test("applies unsorted edits using original source offsets", () => {
