@@ -147,6 +147,7 @@ export function bumpBranchName(version: string): string {
 }
 
 export function releaseCommitArgs(version: string): string[] {
+	// --force may leave unrelated changes staged; commit only the release files.
 	return [
 		"commit",
 		"--only",
@@ -182,6 +183,7 @@ export function replacePackageVersion(
 	packageJson: string,
 	version: string,
 ): string {
+	// Replace the field in place to preserve the surrounding JSON formatting.
 	const pattern = /("version"\s*:\s*")[^"]+(")/;
 	if (!pattern.test(packageJson)) {
 		throw new Error("Unable to find the version field in package.json.");
@@ -281,6 +283,8 @@ export function updateChangelog(
 	}
 
 	const unreleased = sections[unreleasedIndex];
+	// A stable promotion consumes notes from prereleases of the same base version.
+	// This also allows promotion after a prerelease emptied Unreleased.
 	const promotedSections = isPrereleasePromotion(currentVersion, version)
 		? sections.filter((section) =>
 				isMatchingPrerelease(section.version, version),
@@ -302,6 +306,7 @@ export function updateChangelog(
 	const promotedVersions = new Set(
 		promotedSections.map((section) => section.version),
 	);
+	// Promoted notes live under the stable release instead of duplicate sections.
 	const remainingSections = sections.filter(
 		(section, index) =>
 			index !== unreleasedIndex && !promotedVersions.has(section.version),
@@ -319,6 +324,7 @@ export function updateChangelog(
 }
 
 export function releaseDate(date = new Date()): string {
+	// Use the release operator's local calendar date rather than a UTC conversion.
 	const year = date.getFullYear();
 	const month = String(date.getMonth() + 1).padStart(2, "0");
 	const day = String(date.getDate()).padStart(2, "0");

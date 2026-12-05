@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Language, type Node, Parser, Query, type Tree } from "web-tree-sitter";
 
+/** The caller owns tree.delete(); root and its descendants require a live tree. */
 export type ParsedSource = {
 	root: Node;
 	tree: Tree;
@@ -12,6 +13,7 @@ export type TreeSitterResources = {
 	queryPaths: readonly string[];
 };
 
+// Cache initialization promises so concurrent requests share the same load.
 const parsers = new Map<string, Promise<Parser>>();
 const languages = new Map<string, Promise<Language>>();
 const queries = new Map<string, Promise<Query>>();
@@ -53,6 +55,7 @@ export function getParser(resources: TreeSitterResources): Promise<Parser> {
 }
 
 export function getQuery(resources: TreeSitterResources): Promise<Query> {
+	// Query identity includes the grammar and the ordered set of query files.
 	const key = JSON.stringify([languageKey(resources), resources.queryPaths]);
 	let query = queries.get(key);
 	if (!query) {
@@ -72,6 +75,8 @@ export async function parseSource(
 	resources: TreeSitterResources,
 ): Promise<ParsedSource> {
 	const parser = await getParser(resources);
+	// Parsers are reused: keep reset and the synchronous parse together, with no
+	// await between them that could let another request change parser state.
 	parser.reset();
 	const tree = parser.parse(source);
 	if (!tree) {

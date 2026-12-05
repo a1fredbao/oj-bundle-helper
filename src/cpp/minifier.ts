@@ -8,6 +8,7 @@ type SyntaxToken = {
 	type: "preprocessor" | "token";
 };
 
+// Preserve literal contents and suffixes instead of compacting their children.
 const ATOMIC_NODES = new Set([
 	"char_literal",
 	"concatenated_string",
@@ -57,6 +58,8 @@ function collectSyntaxTokens(node: Node, tokens: SyntaxToken[]): void {
 	}
 
 	if (node.type.startsWith("preproc_")) {
+		// Directives and conditional blocks depend on line boundaries. Keep the
+		// entire subtree verbatim, including any comments nested inside it.
 		tokens.push({
 			end: node.endIndex,
 			start: node.startIndex,
@@ -97,6 +100,8 @@ function mergesPunctuator(previous: string, next: string): boolean {
 	return false;
 }
 
+// Removing a gap must not form a different preprocessing token, such as ++,
+// a literal suffix, a comment opener, or the invalid pp-number in 0xFE+1.
 function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
 	const previousEnd = previous.text.at(-1) ?? "";
 	const nextStart = next.text.at(0) ?? "";
@@ -136,6 +141,7 @@ export async function minifyCpp(
 
 	const tokens: SyntaxToken[] = [];
 	collectSyntaxTokens(tree.rootNode, tokens);
+	// Token text and offsets are snapshots; emission no longer needs the tree.
 	tree.delete();
 
 	let result = "";
@@ -156,6 +162,8 @@ export async function minifyCpp(
 			continue;
 		}
 
+		// Only preserve necessary gaps that existed in the source. Adjacent AST
+		// leaves can already belong to a single operator and must stay adjacent.
 		const separated = previous !== undefined && token.start > previous.end;
 		if (previous && separated && needsSeparator(previous, token)) {
 			result += " ";

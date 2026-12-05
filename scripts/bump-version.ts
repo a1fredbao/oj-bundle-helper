@@ -55,6 +55,8 @@ if (!packageMetadata.version) {
 }
 
 const currentVersion = packageMetadata.version;
+// Compute and validate both files before creating a branch or changing the worktree.
+// Dry runs follow the same validation path, then stop before those side effects.
 const version = nextVersion(currentVersion, options);
 const branch = bumpBranchName(version);
 const date = releaseDate();

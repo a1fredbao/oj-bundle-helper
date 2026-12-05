@@ -14,6 +14,7 @@ export type ProcessOptions = SourceContext &
 		args: readonly string[];
 	};
 
+/** Bundle first, then delegate syntax transformations to the selected language. */
 export async function processSource(
 	source: string,
 	options: ProcessOptions,
@@ -25,6 +26,7 @@ export async function processSource(
 		inputFileName: language.inputFileName,
 		cwd: options.workspaceDirectory ?? path.dirname(options.sourcePath),
 	});
+	// Failed bundler output may be incomplete; only successful stdout is source.
 	if (result.code !== 0) {
 		throw new Error(
 			result.stderr || `${executable} exited with ${result.code}`,

@@ -31,6 +31,8 @@ await Promise.all([
 	cp(queries, path.join(dist, "queries"), { recursive: true }),
 ]);
 
+// Exercise the copied runtime, grammar and queries through the source transform.
+// This validates the packaged resource layout without loading the VS Code entrypoint.
 const verification = await transformCpp(
 	"int solve(int value) { int answer = value + 1; return answer; }",
 	{ resourceDirectory: dist },

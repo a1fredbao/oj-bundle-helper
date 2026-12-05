@@ -7,6 +7,10 @@ import { minifyCpp } from "./minifier";
 import { getCppQuery, parseCpp } from "./parser";
 import { shortenLocals } from "./renamer";
 
+/**
+ * Try local renaming before minification. Each stage reports a warning and keeps
+ * the last available source when it fails, so callers can still use the output.
+ */
 export async function transformCpp(
 	source: string,
 	options: TransformOptions = {},
@@ -19,6 +23,7 @@ export async function transformCpp(
 		try {
 			const parsed = await parseCpp(source, options.resourceDirectory);
 			try {
+				// Incomplete trees are unsuitable for resolving definitions and uses.
 				if (parsed.root.hasError) {
 					warnings.push(
 						"Local names were not shortened because the C++ syntax tree contains errors.",
@@ -42,6 +47,7 @@ export async function transformCpp(
 	}
 
 	let code = transformed;
+	// A skipped rename pass does not prevent whitespace/comment minification.
 	try {
 		code = await minifyCpp(transformed, options.resourceDirectory);
 	} catch (error) {

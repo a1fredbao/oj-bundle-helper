@@ -1,4 +1,6 @@
 ; Rules added for C++ syntax not covered by nvim-treesitter's locals query.
+; These definition captures join the scopes and references from the base C/C++
+; queries; the renamer applies its own safety checks before changing a name.
 
 (variadic_parameter_declaration
   declarator: (variadic_declarator

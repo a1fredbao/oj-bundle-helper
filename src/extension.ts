@@ -21,6 +21,8 @@ async function bundleAndPaste(extensionPath: string): Promise<void> {
 			throw new Error(`Unsupported language: ${document.languageId}`);
 		}
 		const config = vscode.workspace.getConfiguration("oj-bundle", document.uri);
+		// Read the source and its context before yielding: the active editor can
+		// change while the external bundler is running.
 		const transformed = await processSource(document.getText(), {
 			language,
 			sourcePath: document.uri.fsPath,

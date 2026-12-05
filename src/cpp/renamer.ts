@@ -8,6 +8,7 @@ export type RenameResult = {
 };
 
 type Definition = {
+	// One use that cannot be rewritten prevents renaming the whole definition.
 	blocked: boolean;
 	capture: QueryCapture;
 	functionRoot: Node;
@@ -162,6 +163,8 @@ function scopeForNode(
 }
 
 function isUnsafeReference(node: Node): boolean {
+	// Qualified/template uses need more semantic information than this scope
+	// resolver has; preprocessor subtrees are emitted verbatim by the minifier.
 	return hasAncestorType(
 		node,
 		(type) =>
@@ -218,6 +221,8 @@ function addDefinitions(
 		}
 
 		const functionRoot = functionRootFor(capture.node);
+		// Keep namespace/class members and definitions under directives or parser
+		// errors out of the local-only rename pass.
 		if (
 			!functionRoot ||
 			functionRoot.hasError ||
@@ -275,6 +280,8 @@ function resolveReferences(
 			continue;
 		}
 		const unsafe = isUnsafeReference(capture.node);
+		// Typed captures usually describe non-local names. Unsafe ones still need
+		// resolution so a local with an unrewritable use can be blocked.
 		if (
 			definitionStarts.has(capture.node.startIndex) ||
 			(capture.setProperties?.["reference.kind"] && !unsafe)
@@ -297,6 +304,7 @@ function resolveReferences(
 				continue;
 			}
 
+			// Prefer the latest preceding definition in the nearest matching scope.
 			const resolved = candidates
 				.filter(
 					(definition) =>
@@ -331,6 +339,10 @@ function uniqueKey(node: Node): string {
 	return `${node.startIndex}:${node.endIndex}`;
 }
 
+/**
+ * Resolve query captures before choosing names, then edit every occurrence of
+ * each accepted definition together. Ambiguous or unrewritable names are kept.
+ */
 export function shortenLocals(
 	source: string,
 	root: Node,
@@ -340,6 +352,8 @@ export function shortenLocals(
 	const scopes = buildScopes(captures);
 	const definitions = addDefinitions(captures, scopes);
 	resolveReferences(captures, definitions, scopes);
+	// Macro bodies are opaque preproc_arg nodes, so their uses are absent from
+	// local.reference captures. Conservatively protect every name found there.
 	const macroIdentifiers = new Set(
 		root
 			.descendantsOfType("preproc_arg")
@@ -348,6 +362,8 @@ export function shortenLocals(
 					node.text.match(/[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*/g) ?? [],
 			),
 	);
+	// A generated local must not expand as a macro, including macros declared
+	// outside the function or in conditional preprocessor branches.
 	const macroNames = new Set<string>();
 	for (const directive of root.descendantsOfType([
 		"preproc_def",
@@ -389,12 +405,15 @@ export function shortenLocals(
 		}
 
 		const candidates = functionDefinitions
+			// Skip same-name definitions even across nested scopes to avoid relying
+			// on a complete model of C++ shadowing and name lookup.
 			.filter(
 				(definition) =>
 					!definition.blocked &&
 					!macroIdentifiers.has(definition.name) &&
 					byName.get(definition.name)?.length === 1,
 			)
+			// Give short names first to definitions with the largest textual footprint.
 			.sort(
 				(left, right) =>
 					right.name.length * (right.uses.length + 1) -
@@ -417,6 +436,7 @@ export function shortenLocals(
 			}
 
 			const uses = [...definition.uses, definition.capture.node];
+			// Layered queries can capture the same range more than once.
 			const uniqueUses = new Map(uses.map((node) => [uniqueKey(node), node]));
 			if (uniqueUses.size === 0) {
 				continue;

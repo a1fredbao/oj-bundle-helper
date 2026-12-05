@@ -44,6 +44,8 @@ function findQueryDirectory(): string {
 }
 
 function resolveResources(resourceDirectory?: string): TreeSitterResources {
+	// The packaged layout has WASM files at its root and queries under queries/.
+	// Development callers can omit the root and use the repository fallbacks.
 	const assetDirectory = resourceDirectory ?? findAssetDirectory();
 	const queryDirectory = resourceDirectory
 		? path.join(resourceDirectory, "queries")
@@ -51,6 +53,7 @@ function resolveResources(resourceDirectory?: string): TreeSitterResources {
 	return {
 		runtimePath: path.join(assetDirectory, "web-tree-sitter.wasm"),
 		grammarPath: path.join(assetDirectory, "tree-sitter-cpp.wasm"),
+		// C++ inherits the C captures; supplemental rules cover extra declarations.
 		queryPaths: [
 			"c.locals.scm",
 			"cpp.locals.scm",
