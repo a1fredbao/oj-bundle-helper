@@ -32,6 +32,9 @@ function repository() {
 	directories.push(cwd);
 	const hooksDirectory = path.join(cwd, ".empty-hooks");
 	mkdirSync(hooksDirectory);
+	// Git for Windows cannot read os.devNull (\\.\nul) as a config file.
+	const globalConfig = path.join(cwd, ".empty-gitconfig");
+	writeFileSync(globalConfig, "");
 	const git = (...args: string[]) =>
 		execFileSync(
 			"git",
@@ -49,7 +52,7 @@ function repository() {
 				env: {
 					...process.env,
 					GIT_CONFIG_NOSYSTEM: "1",
-					GIT_CONFIG_GLOBAL: os.devNull,
+					GIT_CONFIG_GLOBAL: globalConfig,
 				},
 			},
 		).trim();
