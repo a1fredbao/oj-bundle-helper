@@ -254,6 +254,20 @@ function addDefinitions(
 			rangeDeclarator &&
 			capture.node.startIndex >= rangeDeclarator.startIndex &&
 			capture.node.endIndex <= rangeDeclarator.endIndex;
+		let visibleFrom = capture.node.startIndex;
+		if (isRangeBinding) {
+			// A range binding is not visible in its own range initializer.
+			visibleFrom =
+				scope.node.childForFieldName("right")?.endIndex ??
+				capture.node.endIndex;
+		} else if (
+			scope.node.type === "lambda_expression" &&
+			capture.node.parent?.type === "lambda_capture_initializer"
+		) {
+			// Init-captures enter scope in the body, after every capture initializer.
+			visibleFrom =
+				scope.node.childForFieldName("body")?.startIndex ?? scope.node.endIndex;
+		}
 		const definition: Definition = {
 			// Other declarations still stop lookup from reaching an outer local.
 			blocked: !isParameter && !isVariable,
@@ -261,11 +275,7 @@ function addDefinitions(
 			functionRoot,
 			name: capture.node.text,
 			uses: [],
-			// A range binding is not visible in its own range initializer.
-			visibleFrom: isRangeBinding
-				? (scope.node.childForFieldName("right")?.endIndex ??
-					capture.node.endIndex)
-				: capture.node.startIndex,
+			visibleFrom,
 		};
 		seen.add(capture.node.id);
 		definitions.push(definition);
@@ -294,7 +304,12 @@ function resolveReferences(
 	);
 
 	for (const capture of captures) {
-		if (capture.name !== "local.reference") {
+		// Labels occupy a separate namespace from variables, even when their
+		// spellings match. A goto target must never resolve to a local variable.
+		if (
+			capture.name !== "local.reference" ||
+			capture.node.type === "statement_identifier"
+		) {
 			continue;
 		}
 		const unsafe = isUnsafeReference(capture.node);
@@ -447,6 +462,7 @@ export function shortenLocals(
 			.filter(
 				(definition) =>
 					!definition.blocked &&
+					!macroNames.has(definition.name) &&
 					!macroIdentifiers.has(definition.name) &&
 					byName.get(definition.name)?.length === 1,
 			)

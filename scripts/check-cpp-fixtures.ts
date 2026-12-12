@@ -15,7 +15,7 @@ import { listCppFixtures } from "./cpp-fixture-changes";
 
 type Compiler = "clang" | "gcc";
 type CompileOptions = {
-	standard?: "c++20" | "c++23";
+	standard?: "c++14" | "c++20" | "c++23";
 	skip?: Partial<Record<Compiler, string>>;
 };
 
@@ -25,7 +25,10 @@ function compileOptions(directory: string): CompileOptions {
 	const file = path.join(directory, "compile.json");
 	if (!existsSync(file)) return {};
 	const options: CompileOptions = JSON.parse(readFileSync(file, "utf8"));
-	if (options.standard && !["c++20", "c++23"].includes(options.standard)) {
+	if (
+		options.standard &&
+		!["c++14", "c++20", "c++23"].includes(options.standard)
+	) {
 		throw new Error(`Unsupported C++ standard in ${file}`);
 	}
 	for (const [compiler, reason] of Object.entries(options.skip ?? {})) {

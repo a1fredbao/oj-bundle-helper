@@ -4,6 +4,9 @@
 
 (for_range_loop) @local.scope
 
+; The initializer and condition bindings end with the switch statement.
+(switch_statement) @local.scope
+
 (variadic_parameter_declaration
   declarator: (variadic_declarator
     (identifier) @local.definition.parameter))

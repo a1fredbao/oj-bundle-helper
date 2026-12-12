@@ -177,6 +177,36 @@ function collectSyntaxTokens(
 	}
 }
 
+function preserveKnownMacroArguments(
+	tokens: SyntaxToken[],
+	macroNames: ReadonlySet<string>,
+): void {
+	if (macroNames.size === 0) return;
+	let depth = 0;
+	let argumentDepth: number | undefined;
+	for (let index = 0; index < tokens.length; index++) {
+		const token = tokens[index];
+		if (!token || token.type === "preprocessor") continue;
+		if (token.text === ")") {
+			depth--;
+			if (depth === argumentDepth) argumentDepth = undefined;
+		}
+		if (argumentDepth !== undefined) token.preserveWhitespace = true;
+		if (token.text === "(") {
+			// A compiler may accept a macro whose name the grammar treats as a
+			// keyword (for example sizeof), or an object-like alias to that macro.
+			// Its parentheses need not appear in an AST argument_list.
+			if (
+				argumentDepth === undefined &&
+				macroNames.has(tokens[index - 1]?.text ?? "")
+			) {
+				argumentDepth = depth;
+			}
+			depth++;
+		}
+	}
+}
+
 function mergesPunctuator(previous: string, next: string): boolean {
 	for (const punctuator of PUNCTUATORS) {
 		// Maximal munch starts at the whole previous token, never at a suffix
@@ -197,13 +227,16 @@ function mergesPunctuator(previous: string, next: string): boolean {
 function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
 	const previousEnd = previous.text.at(-1) ?? "";
 	const nextStart = next.text.at(0) ?? "";
+	// Tree-sitter can include a unary sign in its number_literal leaf even
+	// though the sign and the pp-number are separate preprocessing tokens.
+	const previousIsNumber = /^[+-]?\.?[0-9]/.test(previous.text);
 	const joinsIdentifiers =
 		/[A-Za-z0-9_$\u0080-\uffff]/.test(previousEnd) &&
 		/^(?:[A-Za-z0-9_$\u0080-\uffff]|\\u|\\U)/.test(next.text);
 	const joinsLiteralPrefix =
 		(nextStart === '"' && /^(?:u8?|U|L)?R?$/.test(previous.text)) ||
 		(nextStart === "'" &&
-			(/^(?:u8?|U|L)$/.test(previous.text) || /^\.?[0-9]/.test(previous.text)));
+			(/^(?:u8?|U|L)$/.test(previous.text) || previousIsNumber));
 	const endsWithLiteral = /["']$/.test(previous.text);
 	const nextStartsIdentifier = /^(?:[A-Za-z_$\u0080-\uffff]|\\u|\\U)/.test(
 		next.text,
@@ -212,13 +245,13 @@ function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
 		joinsIdentifiers ||
 		joinsLiteralPrefix ||
 		(endsWithLiteral && nextStartsIdentifier) ||
-		(/^\.?[0-9]/.test(previous.text) &&
+		(previousIsNumber &&
 			/[eEpP]$/.test(previous.text) &&
 			/^[+-]/.test(next.text)) ||
 		mergesPunctuator(previous.text, next.text) ||
 		(previousEnd === "/" && (nextStart === "/" || nextStart === "*")) ||
 		(previousEnd === "." && /[0-9]/.test(nextStart)) ||
-		(/^\.?[0-9]/.test(previous.text) && nextStart === ".");
+		(previousIsNumber && nextStart === ".");
 
 	return needsSpace;
 }
@@ -227,9 +260,9 @@ export async function minifyCpp(
 	source: string,
 	resourceDirectory?: string,
 ): Promise<string> {
-	// Splicing precedes tokenization, but Tree-sitter can split an identifier
-	// across the splice. The grammar also predates C++23 braced/named UCNs.
-	if (/\\[ \t\v\f]*(?:\r\n?|\n)|\\[uN]\{/.test(source)) {
+	// Trigraph replacement and splicing precede tokenization. Tree-sitter does
+	// neither reliably and also predates C++23 braced/named UCNs.
+	if (/\?\?[=/'()!<>-]|\\[ \t\v\f]*(?:\r\n?|\n)|\\[uN]\{/.test(source)) {
 		return source;
 	}
 
@@ -244,6 +277,15 @@ export async function minifyCpp(
 		// An incomplete tree can omit or misclassify preprocessing tokens even for
 		// valid C++ (for example, digraph directives or Unicode literal suffixes).
 		if (tree.rootNode.hasError) {
+			return source;
+		}
+		// The grammar can parse module control lines as ordinary declarations or
+		// expressions. Their preprocessing recognition depends on line boundaries.
+		if (
+			tree.rootNode.children.some((node) =>
+				/^(?:export\s+)?(?:module|import)\b/.test(node.text),
+			)
+		) {
 			return source;
 		}
 		if (
@@ -271,6 +313,17 @@ export async function minifyCpp(
 			return source;
 		}
 		collectSyntaxTokens(tree.rootNode, tokens);
+		preserveKnownMacroArguments(
+			tokens,
+			new Set(
+				tree.rootNode
+					.descendantsOfType(["preproc_def", "preproc_function_def"])
+					.flatMap((node) => {
+						const name = node.childForFieldName("name");
+						return name ? [name.text] : [];
+					}),
+			),
+		);
 	} finally {
 		// Token text and offsets are snapshots; emission no longer needs the tree.
 		tree.delete();

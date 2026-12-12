@@ -50,7 +50,8 @@ name shortening. Disable both settings to copy the bundler's output unchanged:
 Minification preserves interior whitespace in potential macro arguments because
 stringification can observe it. Argument-edge whitespace, explicit template calls,
 and punctuation operator parameters can be compressed. Preprocessor blocks remain
-verbatim. Inputs with parse errors, line splices, line-sensitive builtins (such as
+verbatim. Inputs with parse errors, trigraphs, line splices, module control lines,
+line-sensitive builtins (such as
 `__LINE__` or `std::source_location`), token pasting, macros with unbalanced
 parentheses, or C++23 braced/named Unicode escapes are kept as supplied to the
 minifier.

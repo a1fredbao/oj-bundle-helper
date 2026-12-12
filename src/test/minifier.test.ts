@@ -8,6 +8,21 @@ function normalizeFixture(source: string): string {
 	return source.replace(/\r\n/g, "\n").replace(/\n$/, "");
 }
 
+describe("minifyCpp module control lines", () => {
+	test.each([
+		"int value;\nimport sample;\nint main() {}\n",
+		"int value;\nimport <vector>;\nint main() {}\n",
+		"module sample;\nint value;\n",
+		"module;\nint value;\nexport module sample;\n",
+		"export module sample;\nmodule :private;\nint other;\n",
+	])("preserves module preprocessing boundaries: %s", async (source) => {
+		for (const lineEnding of ["\n", "\r\n"]) {
+			const input = source.replace(/\n/g, lineEnding);
+			expect(await minifyCpp(input)).toBe(input);
+		}
+	});
+});
+
 describe("minifyCpp fixtures", () => {
 	const fixturesDirectory = join(import.meta.dir, "fixtures");
 	const directories = readdirSync(fixturesDirectory, { withFileTypes: true })
