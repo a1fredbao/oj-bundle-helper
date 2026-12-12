@@ -2,6 +2,7 @@ import type { Node } from "web-tree-sitter";
 import { getCppParser } from "./parser";
 
 type SyntaxToken = {
+	closesTemplate: boolean;
 	end: number;
 	preserveWhitespace: boolean;
 	start: number;
@@ -54,6 +55,55 @@ const PUNCTUATORS = [
 	"%:",
 ];
 
+function hasUnbalancedParentheses(replacement: string): boolean {
+	let depth = 0;
+	let offset = 0;
+	while (offset < replacement.length) {
+		const rest = replacement.slice(offset);
+		if (rest.startsWith("//")) {
+			break;
+		}
+		if (rest.startsWith("/*")) {
+			const end = replacement.indexOf("*/", offset + 2);
+			if (end === -1) return true;
+			offset = end + 2;
+			continue;
+		}
+		const raw = /^(?:u8|u|U|L)?R"([^ ()\\\t\r\n\v\f]{0,16})\(/.exec(rest);
+		if (raw) {
+			const terminator = `)${raw[1]}"`;
+			const end = replacement.indexOf(terminator, offset + raw[0].length);
+			if (end === -1) return true;
+			offset = end + terminator.length;
+			continue;
+		}
+		const literal = /^(?:u8|u|U|L)?["']/.exec(rest);
+		if (literal) {
+			const quote = literal[0].at(-1);
+			offset += literal[0].length;
+			while (offset < replacement.length && replacement[offset] !== quote) {
+				offset += replacement[offset] === "\\" ? 2 : 1;
+			}
+			if (offset >= replacement.length) return true;
+			offset++;
+			continue;
+		}
+		// Consume names and numeric digit separators before looking for literals.
+		const word =
+			/^(?:\.?[0-9][\w$.'\u0080-\uffff]*|[A-Za-z_$\\\u0080-\uffff][\w$\\\u0080-\uffff]*)/.exec(
+				rest,
+			);
+		if (word) {
+			offset += word[0].length;
+			continue;
+		}
+		if (replacement[offset] === "(") depth++;
+		if (replacement[offset] === ")" && --depth < 0) return true;
+		offset++;
+	}
+	return depth !== 0;
+}
+
 function collectSyntaxTokens(
 	node: Node,
 	tokens: SyntaxToken[],
@@ -67,6 +117,7 @@ function collectSyntaxTokens(
 		// Directives and conditional blocks depend on line boundaries. Keep the
 		// entire subtree verbatim, including any comments nested inside it.
 		tokens.push({
+			closesTemplate: false,
 			end: node.endIndex,
 			preserveWhitespace: false,
 			start: node.startIndex,
@@ -86,6 +137,10 @@ function collectSyntaxTokens(
 	) {
 		if (node.text.length > 0) {
 			tokens.push({
+				closesTemplate:
+					node.type === ">" &&
+					(node.parent?.type === "template_argument_list" ||
+						node.parent?.type === "template_parameter_list"),
 				end: node.endIndex,
 				preserveWhitespace,
 				start: node.startIndex,
@@ -96,28 +151,42 @@ function collectSyntaxTokens(
 		return;
 	}
 
+	let declarator = node.parent?.childForFieldName("declarator");
+	while (declarator?.type === "qualified_identifier") {
+		declarator = declarator.childForFieldName("name");
+	}
+	const previous = tokens.at(-1);
+	const punctuationOperator =
+		declarator?.type === "operator_name" &&
+		/^[^A-Za-z0-9_$\\\u0080-\uffff]+$/.test(previous?.text ?? "");
+	// Template calls and punctuation operator declarators cannot invoke a macro.
+	// Other calls may use a header macro or a returned macro: MAKE()(arguments).
+	const macroArguments =
+		(node.type === "argument_list" || node.type === "parameter_list") &&
+		!previous?.closesTemplate &&
+		!punctuationOperator;
 	for (const child of node.children) {
-		// Calls and apparent function declarators can be macros supplied by a header
-		// or another macro. Stringification observes every gap in their arguments.
+		// Stringification drops argument-edge whitespace. Preserve every interior
+		// gap, including commas in a variadic pack and nested calls' edge gaps.
 		collectSyntaxTokens(
 			child,
 			tokens,
 			preserveWhitespace ||
-				node.type === "argument_list" ||
-				node.type === "parameter_list",
+				(macroArguments && child.type !== "(" && child.type !== ")"),
 		);
 	}
 }
 
 function mergesPunctuator(previous: string, next: string): boolean {
 	for (const punctuator of PUNCTUATORS) {
-		for (let split = 1; split < punctuator.length; split++) {
-			if (
-				previous.endsWith(punctuator.slice(0, split)) &&
-				next.startsWith(punctuator.slice(split))
-			) {
-				return true;
-			}
+		// Maximal munch starts at the whole previous token, never at a suffix
+		// inside an already complete operator such as ++ in x++ + y.
+		if (
+			punctuator.length > previous.length &&
+			punctuator.startsWith(previous) &&
+			next.startsWith(punctuator.slice(previous.length))
+		) {
+			return true;
 		}
 	}
 	return false;
@@ -132,8 +201,9 @@ function needsSeparator(previous: SyntaxToken, next: SyntaxToken): boolean {
 		/[A-Za-z0-9_$\u0080-\uffff]/.test(previousEnd) &&
 		/^(?:[A-Za-z0-9_$\u0080-\uffff]|\\u|\\U)/.test(next.text);
 	const joinsLiteralPrefix =
-		/[\w$\u0080-\uffff]$/.test(previous.text) &&
-		(nextStart === '"' || nextStart === "'");
+		(nextStart === '"' && /^(?:u8?|U|L)?R?$/.test(previous.text)) ||
+		(nextStart === "'" &&
+			(/^(?:u8?|U|L)$/.test(previous.text) || /^\.?[0-9]/.test(previous.text)));
 	const endsWithLiteral = /["']$/.test(previous.text);
 	const nextStartsIdentifier = /^(?:[A-Za-z_$\u0080-\uffff]|\\u|\\U)/.test(
 		next.text,
@@ -189,7 +259,13 @@ export async function minifyCpp(
 					(node) =>
 						LINE_SENSITIVE_IDENTIFIERS.test(node.text) ||
 						// Token pasting can synthesize __LINE__ or a location builtin.
-						(node.type === "preproc_arg" && /##|%:%:/.test(node.text)),
+						(node.type === "preproc_arg" &&
+							(/##|%:%:/.test(node.text) ||
+								// A replacement can rearrange which source tokens belong to a
+								// stringified argument, beyond the unexpanded syntax tree.
+								((node.parent?.type === "preproc_def" ||
+									node.parent?.type === "preproc_function_def") &&
+									hasUnbalancedParentheses(node.text)))),
 				)
 		) {
 			return source;

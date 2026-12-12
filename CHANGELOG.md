@@ -10,6 +10,7 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 - Replaced the legacy whitespace scanner with syntax-aware C++ compression.
 - Fixed template parameter boundaries such as `int> = 0`.
 - Preserved macro stringification whitespace, Unicode token boundaries, numeric literal member access, and line-sensitive preprocessing during minification.
+- Removed redundant spacing in explicit template calls, punctuation operator parameters, macro argument edges, and complete operator boundaries.
 - Removed comments between concatenated literals and expanded fixture regression coverage with exact newline and idempotence checks.
 - Added conservative scope-based local variable shortening.
 - Added fallback behavior for syntax errors and unreadable grammar assets.
