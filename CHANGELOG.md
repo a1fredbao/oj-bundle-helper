@@ -6,6 +6,8 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-12
+
 - Added an independent `oj-bundle.minify` setting to enable or disable comment and whitespace compression.
 - Replaced the legacy whitespace scanner with syntax-aware C++ compression.
 - Fixed template parameter boundaries such as `int> = 0`.
