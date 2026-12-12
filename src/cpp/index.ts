@@ -47,7 +47,7 @@ export async function transformCpp(
 	}
 
 	let code = transformed;
-	// A skipped rename pass does not prevent whitespace/comment minification.
+	// Minification has its own parser and fallback, independent of renaming.
 	if (options.minify ?? true) {
 		try {
 			code = await minifyCpp(transformed, options.resourceDirectory);

@@ -199,7 +199,7 @@ int f(int value) {
 		expect(result.code).toBe("int f(int b){int a=b;return a;}");
 	});
 
-	test("falls back to whitespace compression for syntax errors", async () => {
+	test("preserves source when the syntax tree contains errors", async () => {
 		const source = `
 int f() {
   int value = 1;
@@ -209,7 +209,7 @@ int f() {
 		const result = await transformCpp(source);
 
 		expect(result.warnings).toHaveLength(1);
-		expect(result.code).toContain("int value=1");
+		expect(result.code).toBe(source);
 	});
 
 	test("can disable local name shortening", async () => {
@@ -240,6 +240,28 @@ int f() {
 			expect(result.warnings).toEqual([]);
 			expect(result.renames.map((rename) => rename.from)).toEqual(
 				shortenLocals ? ["value"] : [],
+			);
+		},
+	);
+
+	test.each([true, false])(
+		"preserves source when minifier resources are missing (shortening: %s)",
+		async (shortenLocals) => {
+			const source =
+				"// keep the last available source\nint f() { return 1; }\n";
+			const result = await transformCpp(source, {
+				shortenLocals,
+				resourceDirectory: path.join(
+					import.meta.dir,
+					"missing-tree-sitter-resources",
+				),
+			});
+
+			expect(result.code).toBe(source);
+			expect(result.renames).toEqual([]);
+			expect(result.warnings).toHaveLength(shortenLocals ? 2 : 1);
+			expect(result.warnings.at(-1)).toStartWith(
+				"C++ output was not minified:",
 			);
 		},
 	);

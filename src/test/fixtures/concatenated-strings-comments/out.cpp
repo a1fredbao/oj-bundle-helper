@@ -1,0 +1,1 @@
+const char*text="a""b""c";constexpr const char*operator""_suffix(const char * value, decltype(sizeof(0))){return value;}constexpr auto suffixed="a""b"_suffix;static_assert(suffixed[0]=='a'&&suffixed[1]=='b');const char8_t*utf8=u8R"tag(a // b)tag" u8"c";const char*raw=R"tag(a /* literal */ b)tag""c";

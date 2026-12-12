@@ -9,8 +9,7 @@ syntax-aware compression, and copies the submission-ready source to the clipboar
 - Bundles the active C++ source with `oj-bundle`.
 - Optionally removes comments and redundant whitespace without changing token boundaries.
 - Uses Tree-sitter to shorten conservatively resolved local variables and parameters.
-- Skips local renaming when the syntax tree has errors and still attempts whitespace
-  compression if enabled.
+- Preserves the source when the syntax tree has errors.
 
 Run `oj-bundle: Bundle and paste` from the command palette, or press
 `Ctrl+Alt+S` (`Cmd+Alt+S` on macOS).
@@ -47,6 +46,12 @@ name shortening. Disable both settings to copy the bundler's output unchanged:
   "oj-bundle.shortenLocals": false
 }
 ```
+
+Minification preserves whitespace between tokens in call arguments and function
+parameters because either can be a macro invocation that stringifies its arguments.
+Preprocessor blocks remain verbatim. Inputs with parse errors, line splices,
+line-sensitive builtins (such as `__LINE__` or `std::source_location`), token pasting,
+or C++23 braced/named Unicode escapes are kept as supplied to the minifier.
 
 > [!WARNING]
 > According to [AtCoder Rules against Generative AI](https://info.atcoder.jp/entry/llm-rules-en), code obfuscation is prohibited in AtCoder contests.
@@ -99,6 +104,9 @@ When a prerelease is promoted to the stable version with the same
 stable section and the prerelease sections are removed.
 
 Tests do not launch Electron. The final extension is written to `dist/`.
+Minifier regression cases live in `src/test/fixtures/<case>/in.cpp` and `out.cpp`.
+Each case checks exact output (including internal newlines) and idempotence for
+both LF and CRLF input.
 
 ### Adding a Language
 
