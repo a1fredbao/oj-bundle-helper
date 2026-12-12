@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -38,6 +39,20 @@ afterAll(async () => {
 });
 
 describe("Tree-sitter resources", () => {
+	test("shares runtime initialization across concurrent grammar loads", () => {
+		// A fresh process ensures another test has not initialized the runtime.
+		const result = spawnSync(
+			process.execPath,
+			[
+				path.join(import.meta.dir, "support/tree-sitter-runtime.ts"),
+				JSON.stringify([resources, otherGrammar]),
+			],
+			{ encoding: "utf8" },
+		);
+		expect(result.stderr).toBe("");
+		expect(result.status).toBe(0);
+	});
+
 	test("keeps configured grammars independent", async () => {
 		const parser = await getParser(resources);
 		const otherParser = await getParser(otherGrammar);

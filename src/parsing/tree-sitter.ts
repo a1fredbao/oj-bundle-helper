@@ -17,16 +17,24 @@ export type TreeSitterResources = {
 const parsers = new Map<string, Promise<Parser>>();
 const languages = new Map<string, Promise<Language>>();
 const queries = new Map<string, Promise<Query>>();
+let runtimeInitialization: Promise<void> | undefined;
 
 function languageKey(resources: TreeSitterResources): string {
 	return JSON.stringify([resources.runtimePath, resources.grammarPath]);
 }
 
 async function loadLanguage(resources: TreeSitterResources): Promise<Language> {
-	await Parser.init({
+	// Parser.init controls a single process-wide WASM runtime, even when callers
+	// request different grammar or runtime paths. Share the in-flight load.
+	runtimeInitialization ??= Parser.init({
 		locateFile: (scriptName) =>
 			scriptName.endsWith(".wasm") ? resources.runtimePath : scriptName,
+	}).catch((error) => {
+		// A bad resource path must not prevent a later valid configuration loading.
+		runtimeInitialization = undefined;
+		throw error;
 	});
+	await runtimeInitialization;
 	return Language.load(resources.grammarPath);
 }
 
