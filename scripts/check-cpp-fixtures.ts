@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { transformCpp } from "../src/cpp";
 import { minifyCpp } from "../src/cpp/minifier";
 import { listCppFixtures } from "./cpp-fixture-changes";
 
@@ -80,12 +81,28 @@ export async function checkCppFixtures(
 			const input = path.join(directory, "in.cpp");
 			const expected = path.join(directory, "out.cpp");
 			const actual = path.join(temporary, `${fixture}.cpp`);
-			writeFileSync(actual, await minifyCpp(readFileSync(input, "utf8")));
-			for (const [label, file] of [
+			const source = readFileSync(input, "utf8");
+			writeFileSync(actual, await minifyCpp(source));
+			const variants = [
 				["input", input],
 				["expected", expected],
 				["minified", actual],
-			]) {
+			];
+			const renamed = path.join(directory, "renamed.cpp");
+			if (existsSync(renamed)) {
+				variants.push(["expected renamed", renamed]);
+				for (const minify of [true, false]) {
+					const result = await transformCpp(source, { minify });
+					if (result.warnings.length > 0) {
+						throw new Error(`${fixture}: ${result.warnings.join("; ")}`);
+					}
+					const label = minify ? "renamed and minified" : "renamed";
+					const file = path.join(temporary, `${fixture}-renamed-${minify}.cpp`);
+					writeFileSync(file, result.code);
+					variants.push([label, file]);
+				}
+			}
+			for (const [label, file] of variants) {
 				const result = spawnSync(
 					compiler,
 					[

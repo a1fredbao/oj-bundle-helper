@@ -5,9 +5,13 @@ import { parseArgs } from "node:util";
 
 const FIXTURES_DIRECTORY = "src/test/fixtures";
 const SHARED_PATHS = new Set([
+	"src/cpp/index.ts",
 	"src/cpp/minifier.ts",
 	"src/cpp/parser.ts",
+	"src/cpp/renamer.ts",
+	"src/text-edits.ts",
 	"src/test/minifier.test.ts",
+	"src/test/renamer-fixtures.test.ts",
 	"scripts/prepare-assets.ts",
 	"scripts/check-cpp-fixtures.ts",
 	"scripts/cpp-fixture-changes.ts",
@@ -18,7 +22,11 @@ const SHARED_PATHS = new Set([
 	".github/workflows/ci.yaml",
 	".github/workflows/cpp-fixtures.yaml",
 ]);
-const SHARED_DIRECTORIES = ["src/parsing/", "resources/tree-sitter/"];
+const SHARED_DIRECTORIES = [
+	"src/parsing/",
+	"resources/tree-sitter/",
+	"resources/queries/",
+];
 
 /** Select existing fixtures, including all of them when shared inputs change. */
 export function selectCppFixtures(

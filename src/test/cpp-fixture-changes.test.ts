@@ -95,11 +95,17 @@ describe("selectCppFixtures", () => {
 	});
 
 	test.each([
+		"src/cpp/index.ts",
 		"src/cpp/minifier.ts",
 		"src/cpp/parser.ts",
+		"src/cpp/renamer.ts",
+		"src/text-edits.ts",
 		"src/test/minifier.test.ts",
+		"src/test/renamer-fixtures.test.ts",
 		"src/parsing/tree-sitter.ts",
 		"resources/tree-sitter/tree-sitter-cpp.wasm",
+		"resources/queries/c.locals.scm",
+		"resources/queries/cpp.locals.supplemental.scm",
 		"scripts/prepare-assets.ts",
 		"scripts/check-cpp-fixtures.ts",
 		"scripts/cpp-fixture-changes.ts",
@@ -124,6 +130,7 @@ describe("selectCppFixtures", () => {
 					"src/test/cpp-fixture-changes.test.ts",
 					"src/parsing-helper.ts",
 					"resources/tree-sitter-other/grammar.wasm",
+					"resources/queries-other/locals.scm",
 					"src/test/fixtures-other/alpha/in.cpp",
 					"src/test/fixtures/README.md",
 				],
@@ -134,6 +141,15 @@ describe("selectCppFixtures", () => {
 });
 
 describe("changedCppFixtures", () => {
+	test("selects a fixture when its expected renamed output changes", () => {
+		const repo = repository();
+		repo.write("src/test/fixtures/alpha/renamed.cpp", "int a = 0;\n");
+		repo.commit();
+		expect(changedCppFixtures({ base: repo.base, cwd: repo.cwd })).toEqual([
+			"alpha",
+		]);
+	});
+
 	test("selects newly added fixtures and changes to per-fixture metadata", () => {
 		const repo = repository();
 		repo.fixture("gamma");

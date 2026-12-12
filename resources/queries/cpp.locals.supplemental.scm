@@ -2,6 +2,8 @@
 ; These definition captures join the scopes and references from the base C/C++
 ; queries; the renamer applies its own safety checks before changing a name.
 
+(for_range_loop) @local.scope
+
 (variadic_parameter_declaration
   declarator: (variadic_declarator
     (identifier) @local.definition.parameter))

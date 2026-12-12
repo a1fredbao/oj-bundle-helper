@@ -14,6 +14,7 @@ type Definition = {
 	functionRoot: Node;
 	name: string;
 	uses: Node[];
+	visibleFrom: number;
 };
 
 type Scope = {
@@ -216,7 +217,10 @@ function addDefinitions(
 	for (const capture of captures) {
 		const isParameter = capture.name === "local.definition.parameter";
 		const isVariable = capture.name === "local.definition.var";
-		if ((!isParameter && !isVariable) || seen.has(capture.node.id)) {
+		if (
+			!capture.name.startsWith("local.definition.") ||
+			seen.has(capture.node.id)
+		) {
 			continue;
 		}
 
@@ -242,12 +246,26 @@ function addDefinitions(
 			continue;
 		}
 
+		const rangeDeclarator =
+			scope.node.type === "for_range_loop"
+				? scope.node.childForFieldName("declarator")
+				: null;
+		const isRangeBinding =
+			rangeDeclarator &&
+			capture.node.startIndex >= rangeDeclarator.startIndex &&
+			capture.node.endIndex <= rangeDeclarator.endIndex;
 		const definition: Definition = {
-			blocked: false,
+			// Other declarations still stop lookup from reaching an outer local.
+			blocked: !isParameter && !isVariable,
 			capture,
 			functionRoot,
 			name: capture.node.text,
 			uses: [],
+			// A range binding is not visible in its own range initializer.
+			visibleFrom: isRangeBinding
+				? (scope.node.childForFieldName("right")?.endIndex ??
+					capture.node.endIndex)
+				: capture.node.startIndex,
 		};
 		seen.add(capture.node.id);
 		definitions.push(definition);
@@ -307,14 +325,12 @@ function resolveReferences(
 			// Prefer the latest preceding definition in the nearest matching scope.
 			const resolved = candidates
 				.filter(
-					(definition) =>
-						definition.capture.node.startIndex <= capture.node.startIndex &&
-						definition.functionRoot.id === referenceRoot.id,
+					(definition) => definition.visibleFrom <= capture.node.startIndex,
 				)
 				.at(-1);
 
 			if (resolved) {
-				if (unsafe) {
+				if (unsafe || resolved.functionRoot.id !== referenceRoot.id) {
 					resolved.blocked = true;
 				} else {
 					resolved.uses.push(capture.node);
@@ -352,15 +368,26 @@ export function shortenLocals(
 	const scopes = buildScopes(captures);
 	const definitions = addDefinitions(captures, scopes);
 	resolveReferences(captures, definitions, scopes);
+	const macroBodies = root
+		.descendantsOfType("preproc_arg")
+		.map((node) => node.text);
+	// Pasting can synthesize references absent from the unexpanded syntax tree,
+	// and stringification exposes argument spellings that renaming would alter.
+	// Splices and universal characters also hide their actual identifier spelling.
+	// Keep all local names until those macro references can be resolved.
+	if (
+		macroBodies.some((body) =>
+			/#|%:|\\[ \t\v\f]*(?:\r\n?|\n)|\\[uUN]/.test(body),
+		)
+	) {
+		return { code: source, renames: [] };
+	}
 	// Macro bodies are opaque preproc_arg nodes, so their uses are absent from
 	// local.reference captures. Conservatively protect every name found there.
 	const macroIdentifiers = new Set(
-		root
-			.descendantsOfType("preproc_arg")
-			.flatMap(
-				(node) =>
-					node.text.match(/[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*/g) ?? [],
-			),
+		macroBodies.flatMap(
+			(body) => body.match(/[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*/g) ?? [],
+		),
 	);
 	// A generated local must not expand as a macro, including macros declared
 	// outside the function or in conditional preprocessor branches.
@@ -393,14 +420,24 @@ export function shortenLocals(
 		if (!functionRoot || functionRoot.hasError) {
 			continue;
 		}
+		const identifiers = functionRoot.descendantsOfType(IDENTIFIER_NODE_TYPES);
+		// UCN and Unicode spellings can denote the same name. Until lookup
+		// canonicalizes them, retain every local in a function using UCNs.
+		if (identifiers.some((node) => /\\[uUN]/.test(node.text))) {
+			continue;
+		}
 
 		const byName = new Map<string, Definition[]>();
 		for (const definition of functionDefinitions) {
 			collectionFor(byName, definition.name).push(definition);
 		}
 
-		const unavailable = new Set<string>([...KEYWORDS, ...macroNames]);
-		for (const node of functionRoot.descendantsOfType(IDENTIFIER_NODE_TYPES)) {
+		const unavailable = new Set<string>([
+			...KEYWORDS,
+			...macroNames,
+			...macroIdentifiers,
+		]);
+		for (const node of identifiers) {
 			unavailable.add(node.text);
 		}
 
