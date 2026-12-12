@@ -1,0 +1,75 @@
+name: C++ fixture compilation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cpp-fixtures-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Select affected fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      fixtures: ${{ steps.changes.outputs.fixtures }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Select affected fixtures
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          args=(--base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT")
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            args+=(--merge-base)
+          fi
+          bun run scripts/cpp-fixture-changes.ts "${args[@]}"
+
+  compile:
+    name: Compile fixtures (${{ matrix.compiler }})
+    needs: changes
+    if: needs.changes.outputs.fixtures != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [clang++-18, g++-14]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Prepare parser assets
+        run: bun run assets
+      - name: Compile inputs and minified outputs
+        env:
+          CXX: ${{ matrix.compiler }}
+          FIXTURES: ${{ needs.changes.outputs.fixtures }}
+        run: bun run scripts/check-cpp-fixtures.ts --compiler "$CXX" --fixtures "$FIXTURES"

@@ -1,61 +1,68 @@
-import { workspace, window } from "vscode";
-import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import spawn from "cross-spawn";
 
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-
-function createTempFile(src: string): string {
-    const tempDir = os.tmpdir();
-    const fileName = `oj-bundle-temp-${Date.now()}-${Math.floor(Math.random() * 10000)}.cpp`;
-    const filePath = path.join(tempDir, fileName);
-
-    fs.writeFileSync(filePath, src, 'utf8');
-    return filePath;
-}
+export type BundleOptions = {
+	executable: string;
+	args: readonly string[];
+	/** A basename supplied by the language adapter, not a source path. */
+	inputFileName: string;
+	cwd?: string;
+};
 
 export type Run = {
-    stdout: string;
-    stderr: string;
-    code: number | null;
+	code: number | null;
+	stderr: string;
+	stdout: string;
 };
 
-export const bundle = (src: string): Promise<Run> => {
-    const file = createTempFile(src);
-    const config = workspace.getConfiguration('oj-bundle');
-    const executable = config.get('executable', 'oj-bundle');
-    const argsStr: string = config.get('args', '');
-    const args = argsStr ? argsStr.split(/\s+/) : [];
-    const editor = window.activeTextEditor;
-    if (editor) {
-        const filePath = editor.document.uri.path;
-        // get its father directory
-        const workspaceDir = path.dirname(filePath);
-        // -I <workspacePath> is added to the args
-        console.log("[oj-bundle] Workspace Path:", workspaceDir);
-        args.push('-I', workspaceDir);
-    }
-    args.push(file);
-    console.log("[oj-bundle] Command:", executable, args);
-    return new Promise((resolve, reject) => {
-        const cp: ChildProcessWithoutNullStreams = spawn(executable, args);
-        let stdout = '';
-        let stderr = '';
-        cp.stdout.on('data', (data: Buffer) => {
-            stdout += data.toString();
-        });
-        cp.stderr.on('data', (data: Buffer) => {
-            stderr += data.toString();
-        });
-        cp.on('error', (error) => {
-            reject(error);
-        });
-        cp.on('close', (code: number) => {
-            resolve({
-                stdout,
-                stderr,
-                code
-            });
-        });
-    });
-};
+async function runProcess(
+	executable: string,
+	args: readonly string[],
+	cwd: string,
+): Promise<Run> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(executable, args, { cwd });
+		let stdout = "";
+		let stderr = "";
+
+		child.stdout?.on("data", (chunk: Buffer) => {
+			stdout += chunk.toString();
+		});
+		child.stderr?.on("data", (chunk: Buffer) => {
+			stderr += chunk.toString();
+		});
+		// Spawn errors reject; exit failures are returned for the caller to interpret.
+		child.once("error", reject);
+		// Wait for stdio to close as well as process exit so output is complete.
+		child.once("close", (code) => {
+			resolve({ code, stderr, stdout });
+		});
+	});
+}
+
+/** Run the bundler against a temporary copy, including unsaved editor changes. */
+export async function bundle(
+	source: string,
+	options: BundleOptions,
+): Promise<Run> {
+	// Snapshot caller-owned options before the first asynchronous operation.
+	const { executable, inputFileName, cwd } = options;
+	const args = [...options.args];
+	const tempDirectory = await mkdtemp(
+		path.join(os.tmpdir(), "oj-bundle-helper-"),
+	);
+	const inputFile = path.join(tempDirectory, inputFileName);
+
+	try {
+		await writeFile(inputFile, source, "utf8");
+
+		args.push(inputFile);
+
+		return await runProcess(executable, args, cwd ?? tempDirectory);
+	} finally {
+		// This function owns the temporary input on every success or failure path.
+		await rm(tempDirectory, { recursive: true, force: true });
+	}
+}

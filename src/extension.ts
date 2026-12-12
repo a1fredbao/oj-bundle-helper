@@ -1,40 +1,61 @@
-// The module 'vscode' contains the VS Code extensibility API
-// Import the module and reference it with the alias vscode in your code below
-import * as vscode from 'vscode';
-import { compress } from './compress';
-import { bundle, Run } from './bundle';
+import path from "node:path";
+import stringArgv from "string-argv";
+import * as vscode from "vscode";
+import { getLanguage } from "./languages";
+import { processSource } from "./processing";
 
-async function bundleAndPaste() {
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+async function bundleAndPaste(extensionPath: string): Promise<void> {
 	const editor = vscode.window.activeTextEditor;
-	if (editor) {
+	if (!editor) {
+		return;
+	}
+
+	try {
 		const document = editor.document;
-		const text = document.getText();
-		try {
-			const result: Run = await bundle(text);
-			console.log("[oj-bundle] Result: ", result);
-			if (result.code !== 0) {
-				vscode.window.showErrorMessage(
-					"Failed to bundle the code. Error: " + result.stderr
-				);
-				console.log("[oj-bundle] Error: ", result.stderr);
-			} else {
-				vscode.env.clipboard.writeText(compress(result.stdout));
-				vscode.window.showInformationMessage('Successfully copied to clipboard.');
-			}
-		} catch (error) {
-			vscode.window.showErrorMessage("Failed to bundle the code. Error: " + error);
+		const language = getLanguage(document.languageId);
+		if (!language) {
+			throw new Error(`Unsupported language: ${document.languageId}`);
 		}
+		const config = vscode.workspace.getConfiguration("oj-bundle", document.uri);
+		// Read the source and its context before yielding: the active editor can
+		// change while the external bundler is running.
+		const transformed = await processSource(document.getText(), {
+			language,
+			sourcePath: document.uri.fsPath,
+			workspaceDirectory: vscode.workspace.getWorkspaceFolder(document.uri)?.uri
+				.fsPath,
+			executable: config.get("executable", "oj-bundle"),
+			args: stringArgv(config.get("args", "")),
+			resourceDirectory: path.join(extensionPath, "dist"),
+			minify: config.get("minify", true),
+			shortenLocals: config.get("shortenLocals", true),
+		});
+		await vscode.env.clipboard.writeText(transformed.code);
+
+		if (transformed.warnings.length > 0) {
+			await vscode.window.showWarningMessage(
+				`Bundle copied, but ${transformed.warnings.join(" ")}`,
+			);
+		} else {
+			await vscode.window.showInformationMessage("Bundle copied to clipboard.");
+		}
+	} catch (error) {
+		await vscode.window.showErrorMessage(
+			`Failed to bundle the code: ${errorMessage(error)}`,
+		);
 	}
 }
 
-// This method is called when your extension is activated
-// Your extension is activated the very first time the command is executed
-export function activate(context: vscode.ExtensionContext) {
-	const disposable = vscode.commands.registerCommand(
-		'oj-bundle.bundle-and-paste', bundleAndPaste
+export function activate(context: vscode.ExtensionContext): void {
+	context.subscriptions.push(
+		vscode.commands.registerCommand("oj-bundle.bundle-and-paste", () =>
+			bundleAndPaste(context.extensionPath),
+		),
 	);
-	context.subscriptions.push(disposable);
 }
 
-// This method is called when your extension is deactivated
-export function deactivate() { }
+export function deactivate(): void {}

@@ -1,0 +1,1 @@
+constexpr int number=3;constexpr int f(){auto a=[b=number+1](){return b;};return a();}static_assert(f()==4);constexpr int first=3;constexpr int g(){auto a=[c=1,b=first+1](){return c+b;};return a();}static_assert(g()==5);

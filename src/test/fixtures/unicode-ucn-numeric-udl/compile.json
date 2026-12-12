@@ -1,0 +1,5 @@
+{
+	"skip": {
+		"gcc": "GCC does not normalize universal-character names in numeric literal suffixes to the matching Unicode identifier."
+	}
+}

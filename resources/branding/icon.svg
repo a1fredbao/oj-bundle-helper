@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">oj-bundle</title>
+  <desc id="desc">Two code pages held together by an orange band with code brackets, on a cobalt blue rounded square.</desc>
+  <rect width="512" height="512" rx="104" fill="#233FC2"/>
+  <g transform="translate(10 0)">
+    <rect x="145" y="104" width="235" height="264" rx="26" fill="#94ACFF"/>
+    <rect x="104" y="144" width="235" height="264" rx="26" fill="#FAFBFF"/>
+    <path d="M150 192h89M150 361h54" fill="none" stroke="#B9C9EF" stroke-width="17" stroke-linecap="round"/>
+    <path d="M380 230l34-24v92l-34 24Z" fill="#D27931"/>
+    <path d="M98 230h282v92H98a22 22 0 0 1-22-22v-48a22 22 0 0 1 22-22Z" fill="#FFAC5B"/>
+    <path d="m207 252-29 24 29 24m77-48 29 24-29 24" fill="none" stroke="#213589" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
