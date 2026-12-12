@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import path from "node:path";
 import { transformCpp } from "../cpp";
 
 describe("transformCpp", () => {
@@ -217,5 +218,43 @@ int f() {
 
 		expect(result.renames).toEqual([]);
 		expect(result.code).toContain("int answer=value");
+	});
+
+	test.each([
+		[true, true, "int f(int a){return a;}"],
+		[true, false, "int f(int value){return value;}"],
+		[false, true, "// keep this comment\nint f(int a) {\n  return a;\n}\n"],
+		[
+			false,
+			false,
+			"// keep this comment\nint f(int value) {\n  return value;\n}\n",
+		],
+	])(
+		"controls minification (%s) independently from local shortening (%s)",
+		async (minify, shortenLocals, expected) => {
+			const source =
+				"// keep this comment\nint f(int value) {\n  return value;\n}\n";
+			const result = await transformCpp(source, { minify, shortenLocals });
+
+			expect(result.code).toBe(expected);
+			expect(result.warnings).toEqual([]);
+			expect(result.renames.map((rename) => rename.from)).toEqual(
+				shortenLocals ? ["value"] : [],
+			);
+		},
+	);
+
+	test("needs no parser resources when both transformations are disabled", async () => {
+		const source = "// leave this input untouched\r\nint f( {\r\n";
+		const result = await transformCpp(source, {
+			minify: false,
+			shortenLocals: false,
+			resourceDirectory: path.join(
+				import.meta.dir,
+				"missing-tree-sitter-resources",
+			),
+		});
+
+		expect(result).toEqual({ code: source, renames: [], warnings: [] });
 	});
 });

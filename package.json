@@ -44,6 +44,11 @@
           "default": "",
           "description": "Space-separated additional flags passed to oj-bundle. Example '-I path/to/your/library1 -I path/to/your/library2'."
         },
+        "oj-bundle.minify": {
+          "type": "boolean",
+          "default": true,
+          "description": "Remove comments and redundant whitespace independently of local variable shortening."
+        },
         "oj-bundle.shortenLocals": {
           "type": "boolean",
           "default": true,

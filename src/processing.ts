@@ -19,7 +19,8 @@ export async function processSource(
 	source: string,
 	options: ProcessOptions,
 ): Promise<TransformResult> {
-	const { language, executable, resourceDirectory, shortenLocals } = options;
+	const { language, executable, resourceDirectory, minify, shortenLocals } =
+		options;
 	const result = await bundle(source, {
 		executable,
 		args: [...options.args, ...language.bundleArgs(options)],
@@ -35,6 +36,7 @@ export async function processSource(
 
 	return language.transform(result.stdout, {
 		resourceDirectory,
+		minify,
 		shortenLocals,
 	});
 }

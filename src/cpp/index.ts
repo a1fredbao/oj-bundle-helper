@@ -8,8 +8,8 @@ import { getCppQuery, parseCpp } from "./parser";
 import { shortenLocals } from "./renamer";
 
 /**
- * Try local renaming before minification. Each stage reports a warning and keeps
- * the last available source when it fails, so callers can still use the output.
+ * Run independently enabled local renaming and minification, in that order.
+ * Each stage reports a warning and keeps the last available source when it fails.
  */
 export async function transformCpp(
 	source: string,
@@ -48,14 +48,16 @@ export async function transformCpp(
 
 	let code = transformed;
 	// A skipped rename pass does not prevent whitespace/comment minification.
-	try {
-		code = await minifyCpp(transformed, options.resourceDirectory);
-	} catch (error) {
-		warnings.push(
-			`C++ output was not minified: ${
-				error instanceof Error ? error.message : String(error)
-			}`,
-		);
+	if (options.minify ?? true) {
+		try {
+			code = await minifyCpp(transformed, options.resourceDirectory);
+		} catch (error) {
+			warnings.push(
+				`C++ output was not minified: ${
+					error instanceof Error ? error.message : String(error)
+				}`,
+			);
+		}
 	}
 
 	return { code, renames, warnings };

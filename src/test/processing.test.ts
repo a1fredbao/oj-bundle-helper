@@ -92,62 +92,73 @@ describe("processSource", () => {
 		expect(JSON.parse(result.code).includes).toEqual([directory]);
 	});
 
-	test("runs the registered C++ transformation with its options", async () => {
-		const language = getLanguage("cpp");
-		if (!language) throw new Error("Missing C++ support");
-		const result = await processSource("int f(int value) { return value; }", {
-			language,
-			sourcePath: path.join(directory, "src", "main.cpp"),
-			executable: process.execPath,
-			args: [executable, "--echo"],
-			shortenLocals: false,
-		});
+	test.each([true, false])(
+		"runs the registered C++ transformation with minification set to %s",
+		async (minify) => {
+			const language = getLanguage("cpp");
+			if (!language) throw new Error("Missing C++ support");
+			const result = await processSource("int f(int value) { return value; }", {
+				language,
+				sourcePath: path.join(directory, "src", "main.cpp"),
+				executable: process.execPath,
+				args: [executable, "--echo"],
+				minify,
+				shortenLocals: false,
+			});
 
-		expect(result).toEqual({
-			code: "int f(int value){return value;}",
-			renames: [],
-			warnings: [],
-		});
-		expect(getLanguage("unsupported")).toBeUndefined();
-	});
+			expect(result).toEqual({
+				code: minify
+					? "int f(int value){return value;}"
+					: "int f(int value) { return value; }",
+				renames: [],
+				warnings: [],
+			});
+			expect(getLanguage("unsupported")).toBeUndefined();
+		},
+	);
 
-	test("accepts another language without C++ filenames, flags, or transformations", async () => {
-		const language: LanguageSupport = {
-			id: "test-language",
-			inputFileName: "main.toy",
-			bundleArgs: () => ["--toy"],
-			async transform(source, options) {
-				const report = JSON.parse(source);
-				expect(report.fileName).toBe("main.toy");
-				expect(report.includes).toEqual([]);
-				expect(report.args).toContain("--toy");
-				expect(report.source).toBe("toy source");
-				expect(options).toEqual({
-					resourceDirectory: "custom-resources",
-					shortenLocals: false,
-				});
-				return {
-					code: "transformed toy",
-					renames: [],
-					warnings: ["toy warning"],
-				};
-			},
-		};
-		const result = await processSource("toy source", {
-			language,
-			sourcePath: path.join(directory, "main.toy"),
-			executable: process.execPath,
-			args: [executable],
-			resourceDirectory: "custom-resources",
-			shortenLocals: false,
-		});
+	test.each([true, false])(
+		"accepts another language and forwards minification set to %s",
+		async (minify) => {
+			const language: LanguageSupport = {
+				id: "test-language",
+				inputFileName: "main.toy",
+				bundleArgs: () => ["--toy"],
+				async transform(source, options) {
+					const report = JSON.parse(source);
+					expect(report.fileName).toBe("main.toy");
+					expect(report.includes).toEqual([]);
+					expect(report.args).toContain("--toy");
+					expect(report.source).toBe("toy source");
+					expect(options).toEqual({
+						resourceDirectory: "custom-resources",
+						minify,
+						shortenLocals: false,
+					});
+					return {
+						code: "transformed toy",
+						renames: [],
+						warnings: ["toy warning"],
+					};
+				},
+			};
+			const result = await processSource("toy source", {
+				language,
+				sourcePath: path.join(directory, "main.toy"),
+				executable: process.execPath,
+				args: [executable],
+				resourceDirectory: "custom-resources",
+				minify,
+				shortenLocals: false,
+			});
 
-		expect(result).toEqual({
-			code: "transformed toy",
-			renames: [],
-			warnings: ["toy warning"],
-		});
-	});
+			expect(result).toEqual({
+				code: "transformed toy",
+				renames: [],
+				warnings: ["toy warning"],
+			});
+		},
+	);
 
 	test("does not transform output when bundling fails", async () => {
 		let transformed = false;

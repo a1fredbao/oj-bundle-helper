@@ -7,10 +7,10 @@ syntax-aware compression, and copies the submission-ready source to the clipboar
 ## What It Does
 
 - Bundles the active C++ source with `oj-bundle`.
-- Removes comments and redundant whitespace without changing token boundaries.
+- Optionally removes comments and redundant whitespace without changing token boundaries.
 - Uses Tree-sitter to shorten conservatively resolved local variables and parameters.
-- Skips local renaming when the syntax tree has errors and falls back to whitespace
-  compression.
+- Skips local renaming when the syntax tree has errors and still attempts whitespace
+  compression if enabled.
 
 Run `oj-bundle: Bundle and paste` from the command palette, or press
 `Ctrl+Alt+S` (`Cmd+Alt+S` on macOS).
@@ -33,8 +33,20 @@ pip3 install online-judge-verify-helper
 
 - `oj-bundle.args`: Additional arguments passed to `oj-bundle`.
 - `oj-bundle.executable`: Executable path for `oj-bundle`.
+- `oj-bundle.minify`: Remove comments and redundant whitespace. Defaults to `true`.
 - `oj-bundle.shortenLocals`: Enable syntax-aware local variable shortening. Defaults
   to `true`.
+
+The two transformation settings are independent. Disable `oj-bundle.minify` to
+preserve formatting and comments in the bundled output while still allowing local
+name shortening. Disable both settings to copy the bundler's output unchanged:
+
+```json
+{
+  "oj-bundle.minify": false,
+  "oj-bundle.shortenLocals": false
+}
+```
 
 > [!WARNING]
 > According to [AtCoder Rules against Generative AI](https://info.atcoder.jp/entry/llm-rules-en), code obfuscation is prohibited in AtCoder contests.

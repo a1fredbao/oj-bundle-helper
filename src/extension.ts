@@ -31,6 +31,7 @@ async function bundleAndPaste(extensionPath: string): Promise<void> {
 			executable: config.get("executable", "oj-bundle"),
 			args: stringArgv(config.get("args", "")),
 			resourceDirectory: path.join(extensionPath, "dist"),
+			minify: config.get("minify", true),
 			shortenLocals: config.get("shortenLocals", true),
 		});
 		await vscode.env.clipboard.writeText(transformed.code);

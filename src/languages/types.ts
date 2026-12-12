@@ -8,6 +8,8 @@ export type RenameRecord = {
 export type TransformOptions = {
 	/** Packaged resource root; each language defines the layout within it. */
 	resourceDirectory?: string;
+	/** Request whitespace/comment minification independently of local-name shortening. */
+	minify?: boolean;
 	/** Request local-name shortening when the language implementation supports it. */
 	shortenLocals?: boolean;
 };
