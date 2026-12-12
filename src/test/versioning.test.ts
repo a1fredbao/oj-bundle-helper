@@ -38,6 +38,15 @@ describe("bump version", () => {
 		expect(bumpBranchName("1.1.0")).toBe("bump/1.1.0");
 	});
 
+	test.each(["--branch=", "--branch", "--branch=   "])(
+		"rejects removed branch option %s before changing files",
+		(argument) => {
+			expect(() => parseBumpArgs(["patch", argument])).toThrow(
+				"Unknown argument",
+			);
+		},
+	);
+
 	test("rejects preid without prerelease", () => {
 		expect(() => parseBumpArgs(["patch", "--preid=rc"])).toThrow(
 			"--preid requires --pre-release",
@@ -163,6 +172,44 @@ describe("bump version", () => {
 		expect(stable).toContain("## [1.0.4] - 2026-01-01");
 		expect(stable).not.toContain("## [1.1.0-beta.0]");
 	});
+
+	test.each([
+		["backticks", "```markdown", "", "```"],
+		["tildes", "~~~markdown", "", "~~~"],
+		["longer fence", "````markdown", "```\n", "````"],
+		["indented fence", "   ~~~~markdown", "", "   ~~~~   "],
+	])(
+		"preserves release headings inside %s during promotion",
+		(_, open, inner, close) => {
+			const example = `${open}\n${inner}## [1.1.0-beta.0]\n\n- Example notes.\n${close}`;
+			const source = `# Change Log
+
+## [Unreleased]
+
+- Documentation update.
+
+${example}
+
+## [1.1.0-beta.0] - 2026-11-01
+
+- Real prerelease notes.
+
+## [1.0.4] - 2026-01-01
+
+- Previous release.
+`;
+			const result = updateChangelog(
+				source,
+				"1.1.0",
+				"2026-12-12",
+				"1.1.0-beta.0",
+			);
+			expect(result).toContain(example.trimEnd());
+			expect(result).toContain("- Real prerelease notes.");
+			expect(result).toContain("## [1.1.0] - 2026-12-12");
+			expect(result).not.toContain("## [1.1.0-beta.0] - 2026-11-01");
+		},
+	);
 
 	test("formats a local calendar date", () => {
 		expect(releaseDate(new Date(2026, 10, 15, 23, 30))).toBe("2026-11-15");

@@ -195,20 +195,49 @@ function parseChangelog(changelog: string): {
 	prefix: string;
 	sections: ChangelogSection[];
 } {
-	const headingPattern = /^## \[([^\]]+)\](?: - [^\n]+)?[ \t]*$/gm;
-	const matches = [...changelog.matchAll(headingPattern)];
+	const headingPattern = /^## \[([^\]]+)\](?: - [^\n]+)?[ \t]*$/;
+	const matches: { index: number; heading: string; version: string }[] = [];
+	// Fenced examples can contain literal release headings; keep them in the body.
+	let fence: string | undefined;
+	let offset = 0;
+	for (const line of changelog.split(/(?<=\n)/)) {
+		const content = line.replace(/\r?\n$/, "");
+		const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(content);
+		if (fence) {
+			if (
+				marker &&
+				marker[1][0] === fence[0] &&
+				marker[1].length >= fence.length &&
+				/^[ \t]*$/.test(marker[2])
+			) {
+				fence = undefined;
+			}
+		} else if (marker && (marker[1][0] !== "`" || !marker[2].includes("`"))) {
+			fence = marker[1];
+		} else {
+			const heading = headingPattern.exec(content);
+			if (heading) {
+				matches.push({
+					index: offset,
+					heading: heading[0],
+					version: heading[1],
+				});
+			}
+		}
+		offset += line.length;
+	}
 	if (matches.length === 0) {
 		throw new Error("CHANGELOG.md does not contain any version sections.");
 	}
 
 	const prefix = changelog.slice(0, matches[0].index).trimEnd();
 	const sections = matches.map((match, index) => {
-		const headingEnd = (match.index ?? 0) + match[0].length;
+		const headingEnd = match.index + match.heading.length;
 		const bodyEnd = matches[index + 1]?.index ?? changelog.length;
 		return {
 			body: changelog.slice(headingEnd, bodyEnd).trim(),
-			heading: match[0].trimEnd(),
-			version: match[1],
+			heading: match.heading.trimEnd(),
+			version: match.version,
 		};
 	});
 
