@@ -74,6 +74,7 @@
     "lint": "biome check src scripts",
     "package": "vsce package",
     "test": "bun run assets && bun test src/test",
+    "test:cpp": "bun run assets && bun run scripts/check-cpp-fixtures.ts",
     "typecheck": "tsc --noEmit",
     "vscode:prepublish": "bun run check && bun run build"
   },

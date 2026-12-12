@@ -1,0 +1,5 @@
+{
+	"skip": {
+		"gcc": "GCC does not implement the Clang-specific __builtin_COLUMN builtin."
+	}
+}

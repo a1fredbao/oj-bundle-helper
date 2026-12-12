@@ -55,6 +55,14 @@ verbatim. Inputs with parse errors, line splices, line-sensitive builtins (such 
 parentheses, or C++23 braced/named Unicode escapes are kept as supplied to the
 minifier.
 
+C++ fixture compilation runs on pull requests and pushes to main with Clang 18
+and GCC 14. Only fixtures affected by the Git diff are compiled; changes to the
+minifier, parser, dependencies, or compilation tooling invalidate all fixtures.
+Each selected fixture’s input, expected output, and actual minified output are
+checked with `-fsyntax-only`. Fixture-local `compile.json` files select the C++
+standard or document compiler-specific exclusions. Run `bun run test:cpp` locally,
+or `bun run test:cpp --compiler g++` to use GCC.
+
 > [!WARNING]
 > According to [AtCoder Rules against Generative AI](https://info.atcoder.jp/entry/llm-rules-en), code obfuscation is prohibited in AtCoder contests.
 >
