@@ -81,21 +81,21 @@
     "vscode:prepublish": "bun run check && bun run build"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.7",
-    "@types/bun": "^1.4.4",
+    "@biomejs/biome": "^2.6.11",
+    "@types/bun": "^1.4.5",
     "@types/cross-spawn": "^6.0.6",
-    "@types/node": "26.6.6",
-    "@types/semver": "7.7.1",
-    "@types/vscode": "1.98.0",
+    "@types/node": "26.6.12",
+    "@types/semver": "7.8.0",
+    "@types/vscode": "1.150.0",
     "@vscode/vsce": "^4.1.1",
-    "semver": "7.7.3",
+    "semver": "7.8.6",
     "tree-sitter-cpp": "0.23.4",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   },
   "dependencies": {
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "8.0.0",
     "string-argv": "0.4.0",
-    "web-tree-sitter": "^0.27.2"
+    "web-tree-sitter": "^0.27.3"
   },
   "trustedDependencies": [
     "@vscode/vsce-sign",
