@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import spawn from "cross-spawn";
+import { spawn } from "cross-spawn";
 
 export type BundleOptions = {
 	executable: string;
