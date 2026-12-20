@@ -3,6 +3,8 @@ name: Publish Extension
 on:
   push:
     branches: [main]
+    paths:
+      - package.json
 
 permissions:
   contents: read
@@ -12,8 +14,52 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  version:
+    name: Check for version update
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare package version
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          read_version() {
+            git show "$1:package.json" 2>/dev/null | jq -er '.version' 2>/dev/null
+          }
+
+          current="$(read_version "$HEAD_SHA" || true)"
+          if [[ -z "$current" ]]; then
+            echo "::error file=package.json::Unable to read the current extension version."
+            exit 1
+          fi
+
+          previous=""
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            previous="$(read_version "$BASE_SHA" || true)"
+          fi
+
+          if [[ -n "$previous" && "$previous" != "$current" ]]; then
+            echo "Version changed from $previous to $current."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No version update detected (current: $current); skipping publish."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Publish to Visual Studio Marketplace
+    needs: version
+    if: needs.version.outputs.changed == 'true'
     timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
